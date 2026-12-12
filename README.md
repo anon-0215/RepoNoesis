@@ -2,56 +2,92 @@
 
 让每一次代码解释，都源于真实源码。
 
-RepoNoesis 是面向陌生 Python 仓库的本地源码阅读工作台。用户导入仓库后，可以直接提问、从报错追查相关分支，或比较作者测试中的不同条件与预期，再点击回到同版本源码。
+源鉴是一个在本地运行的 Python 仓库阅读工具。导入项目后，你可以直接问一个函数是怎么实现的，也可以从一条报错或一组测试用例开始读。点击回答里的引用，就能打开同一版本的文件，定位到对应的源码行。
 
-## 三种源码阅读入口
+目前主要面向 Windows 上的中小型 Python Git 仓库，提供网页版和 Windows 桌面版。
 
-- **问源码**：关键词与本地 BGE-M3 混合检索支撑 RAG 回答；Agent 可根据已有依据继续搜索、阅读源码，受工具次数、上下文与时间预算约束。回答附带可打开的源码引用。
-- **查报错**：整理可能的抛错位置、所属函数和局部条件。普通 Python 堆栈可关联当前快照中的调用行和抛错范围，多个可能位置同时保留。
-- **比用例**：静态整理作者测试的条件与预期，并连接断言和候选实现。用于理解行为差异，不执行作者测试。
+## 从哪里开始读
 
-当前主要支持 Windows 本地单用户、中小型 Python Git 仓库。不执行被分析仓库代码，不需要安装其依赖。静态结果用于查读源码，实际运行绑定和故障根因需结合现场判断。
+导入 [Click 示例仓库](docs/DELIVERY_FIRST_USE.md#5-第一次导入仓库)后，可以试试下面几个例子。
 
-## 从这里开始
+| 入口 | 操作示例 | 结果 |
+| --- | --- | --- |
+| 项目地图 | 搜索 `shell_completion.py` | 文件在仓库中的位置和源码全文 |
+| 源码问答 | 开启路径解析后，`Path.convert` 检查读写和执行权限时分别用哪条路径？ | 两处判断的区别，以及对应的文件和行号 |
+| 源码探索 → 报错定位 | 粘贴 `nargs=-1 is not supported for options.` | 可能抛出这条错误的函数、语句和外层判断条件 |
+| 源码探索 → 用例对照 | 搜索 `split_arg_string`，比较普通空格与转义空格 | 两组输入、作者预期的拆分结果、原始断言和候选实现 |
 
-[使用入口](START_HERE.md) → [安装与首次使用](docs/DELIVERY_FIRST_USE.md) → [核验环境版本](docs/DELIVERY_ENVIRONMENT.md)。
+源鉴通过静态分析读取仓库，无需安装被分析项目的依赖，也不会运行它的代码或测试。[报错定位](docs/SOURCE_EXPLORATION.md)还支持粘贴 Python traceback。实际触发原因需要结合运行时的输入和调用过程判断。
 
-通过 Git 使用本项目时，克隆仓库并选择要使用的分支或提交，随后按首次使用说明准备依赖、模型和私有配置。运行 `git rev-parse HEAD` 可查看当前提交身份；完整源码状态还需结合 `git status --short` 核对。
+## 快速开始
 
-Git 仓库不保存 `frontend/dist`，安装前端依赖后可在 `frontend` 目录运行 `npm run build` 生成。模型、真实配置和数据库也不随 Git 提供，详见 [Git 源码与本地成果的边界](docs/GIT_SOURCE_STATE.md)。
+### 网页版
 
-如果使用已有的独立源码 ZIP，以该包自带的版本记录为准，不必再次克隆。仅当包内提供 `DELIVERY_VERSION.json` 和 `SHA256SUMS.txt` 时，可在解压后的 `RepoNoesis` 目录运行以下命令核对包内文件；这些清单不是 Git 检出的必备文件，旧包也不会随开发分支自动更新。
+准备好 Git、Python 3.12 和 Node.js（含 npm，已在 Node.js 24 上验证）。在 Windows PowerShell 中执行以下命令。
 
 ```powershell
-Get-Content SHA256SUMS.txt | ForEach-Object {
-    $expected, $relative = $_ -split '  ', 2
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $relative).Hash -ne $expected) {
-        throw "文件哈希不符：$relative"
-    }
-}
+git clone https://github.com/anon-0215/RepoNoesis.git
+Set-Location RepoNoesis
+python -m venv .venv
+$env:REPONOESIS_PYTHON = (Resolve-Path .venv/Scripts/python.exe).Path
+& $env:REPONOESIS_PYTHON -m pip install -r backend/requirements.txt
+npm --prefix frontend ci
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-## 目录
+首次导入需要用本地 [BGE-M3 模型](https://huggingface.co/BAAI/bge-m3)建立向量索引。准备好完整模型目录后，编辑仓库根目录的 `.env`。
 
-| 目录或文件 | 用途 |
+| 配置项 | 用途 |
 | --- | --- |
-| `backend/app` | FastAPI、索引、检索、RAG/Agent、源码探索和存储 |
-| `backend/tests` | 产品相关自动化测试 |
-| `frontend/src` | React 工作台和源码阅读器 |
-| `frontend/dist` | 本地构建产物，不入 Git；部分独立源码 ZIP 附带，开发启动仍需 Node.js 与前端依赖 |
-| `scripts`、`start_all.bat` | Windows 本地启动和运行时查找 |
-| `.env.example` | 不含密钥的配置模板 |
-| `backend/requirements.txt`、`frontend/package-lock.json` | 后端依赖声明和前端依赖锁文件 |
-| `docs` | 部署、操作与第三方来源说明 |
+| `EMBEDDING_MODEL` | 填写 BGE-M3 模型目录的绝对路径。默认离线加载 |
+| `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL` | 使用源码问答时，填写 OpenAI 兼容接口的地址、密钥和模型名 |
 
-## 开发检查
+在同一个 PowerShell 窗口运行 `.\start_all.bat`，打开启动器显示的地址（默认 `http://127.0.0.1:5173`）。
 
-完成产品依赖准备后，在项目根目录可运行启动脚本测试：
+在「项目管理」中填写本地 Git 仓库的绝对路径（工作区需干净），或输入公开仓库的 HTTPS Git 地址，点击「开始分析」。索引完成后即可打开项目。下次启动时可以从项目库继续阅读，查看之前的问答和引用。
+
+浏览源码、定位报错和对照用例无需生成 API。使用外部模型问答或重排时，问题和选中的代码或文档片段会发送给相应的服务商。
+
+模型下载、示例仓库版本和常见启动问题见[安装与首次使用](docs/DELIVERY_FIRST_USE.md)。
+
+### Windows 桌面版
+
+桌面版使用 pywebview 打开独立窗口，与网页版共用同一套检索和问答逻辑。仓库提供 Windows x64 桌面版的[构建说明](desktop/START_HERE.md)。构建后双击发行目录中的 `源鉴.vbs`，在「设置」中填写 Git、模型目录和 API 配置。桌面版使用独立的用户数据目录，密钥由当前 Windows 用户加密保存。
+
+## 检索与问答
+
+源鉴用 Python AST 提取函数、类和行号，将索引与问答记录保存在 SQLite 中。检索时同时匹配关键词和代码语义，也能查找已保存的 [README 等项目文档](docs/README_EVIDENCE.md)。
+
+- **RAG** 根据首轮检索找到的代码和文档回答问题。
+- **Agent** 可以根据已有信息继续查找定义、补读函数或查看调用关系。展开补查记录就能看到它查了什么。
+
+两种模式都支持按需开启以下选项，作用于首次代码检索。
+
+- **HyDE** 先生成一段假设性的实现描述，用它补充搜索真实代码。这段描述只用于检索。
+- **重排序** 按原问题与候选代码片段的相关性调整顺序。默认复用当前生成模型，也可配置[百炼 qwen3-rerank](docs/BAILIAN_RERANK.md)。
+
+网页版默认关闭这两项。用 `.\start_enhanced.bat` 启动可同时开启，也可以按[配置示例](.env.example)在 `.env` 中分别设置 `RETRIEVAL_HYDE_ENABLED` 和 `RETRIEVAL_RERANK_ENABLED`。桌面版可在「设置 → 检索增强」中单独开关。
+
+## 开发与测试
+
+| 目录 | 内容 |
+| --- | --- |
+| [backend/app](backend/app) | FastAPI 后端、仓库解析、检索和问答 |
+| [frontend/src](frontend/src) | React + TypeScript 工作台和源码阅读器 |
+| [desktop](desktop) | Windows 窗口、设置与便携包构建脚本 |
+
+在项目根目录运行以下命令。
 
 ```powershell
-python -B -m unittest discover -s backend/tests -p test_windows_startup_scripts.py -v
+Push-Location backend
+..\.venv\Scripts\python.exe -B -m unittest discover tests
+Pop-Location
+npm --prefix frontend test
+npm --prefix frontend run build
 ```
 
-完整后端测试在 `backend` 中执行 `python -B -m unittest discover tests`；前端测试和构建在 `frontend` 中执行 `npm test`、`npm run build`。测试存在不表示所有环境均已通过，当前交付核验范围见环境记录。
+[源码与本地数据说明](docs/GIT_SOURCE_STATE.md) · [第三方来源与分发说明](docs/DELIVERY_DISTRIBUTION_REVIEW.md)
 
-包内不含真实 `.env`、API 密钥、数据库、模型权重、依赖安装目录或历史实验。保留的第三方片段及相关说明见 [分发事项](docs/DELIVERY_DISTRIBUTION_REVIEW.md)。收到源码包不代表取得未明确授予的对外再分发许可。
+## 项目背景
+
+《源鉴（RepoNoesis）——面向真实代码仓库的证据驱动型持续学习智能体》获 2026 AIC 全球校园人工智能算法精英大赛（AI+软件创新赛道）东北赛区三等奖。
